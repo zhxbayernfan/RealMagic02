@@ -1,0 +1,203 @@
+═══════════════════════════════════════════════════════════
+  SenTrixWhale (STW) 工程认知文档
+  最后更新：2026-12-11（规整精简版 + 补 DSHA 指认的保留项）
+  用途：会话交接。新会话读这一份 + 01-工程规则.md 就能接手。
+  维护：工程认知归 agent 写；桌面 SenTrixWhaleNotes/ 归 zhx 独占，agent 只读。
+═══════════════════════════════════════════════════════════
+
+【是什么】
+  SHW = sentrix-home-web-2.0 记忆内核（Python / FastAPI）
+        VLM 描述 → 多通道索引 → 检索 → 时间线事件。"记忆"本身。
+  STW = SenTrixWhale       QQ 对话入口（Node）
+        接 QQ → 调 SHW 检索 → 喂本地 Qwen → 回话。"嘴"，不存记忆，只调用。
+  产品定位：给家庭记忆助手装上"人人可用"的对话入口。
+  工程鲸双职责：相册助理（识图/认人/取图/问答）+ 鲸鱼（卖萌）。
+  一句话：SHW 是记忆，STW 是嘴。
+
+【当前状态·快照 2026-12-11】
+  模型：config.model = local-4b（三选一：local-4b / local-9b / deepseek，全局一个开关；
+       看图固定走本地，云端 deepseek-chat 不支持视觉）；shw.enabled=True（工程鲸主模式）。
+  服务：8100(4B)/8101(bge-m3)/8103(CLIP)/8191(SHW)/bridge 全在跑；LLBot 协议端按需起，
+       模拟 QA run 直接 Q 模型取 A，不依赖 QQ 协议端常驻。
+  协议端：LLBot（LuckyLillia）~/llbot-test，1204（周四）09:00 起；NapCat 已停（lima/colima 已卸载）。
+  QA ：现役 ~/Desktop/QA/（cases-1209.json 49 轮 + run.js + judge.js；cases.json 是旧 42 条，
+       scores.json 已清）。判分用 LLM Judge 四层（分类 0.5/回答 1/表情 0.25/合适 0.25，总分 2），不用关键词。
+       1209QA 已扩到 49 轮(37QA)，DSAPI 打磨 6 轮定稿 = 本地小模型标准参考卷。
+       开跑前置门禁：SHW 52 张照片 + 10 个人脸实体，不满足直接拒跑。
+  git：STW main@c5d2515。四分支独立演进、互不合：main(4B 完整角色卡)/
+       DeepSeekAPI(DS+精简卡)/Qwen3.5-9B(9B+精简+地点规则)/4B-NoAlbum-GroupChat(娱乐)。
+       SHW zhx-stw@62f08c9b。
+
+【QA 评估口径与工具】
+  逐字一致数在 9-13 之间跳 = 0.3 温度的采样噪声，**不能拿单轮当结论**。
+  判据：同一配置连跑 3 次看命中率，或只看"原图/注记/身份"这几组关键题。
+  快速验证：~/Desktop/QA/cases-mini.json（18 条关键题，约 2.5 分钟）、
+    cases-teacher.json（D39-41+D29，约 1 分钟）。
+  每轮 answers 备份在 QA 目录（answers.4b-1211-r9.json 等），对差用。
+  开跑前重置：bash ~/Desktop/QA/reset-before-run.sh（两边清白肠 + 清 photo_notes + 校验 52/52/10）。
+  标准参考卷：~/Desktop/QA/successexamples/（1209round0_TEST.json、1210round6_DSAPI.json，各 49 轮）。
+
+【机器与路径】
+  本机 = Mac mini M4，16 GB，macOS。当前 IP 192.168.1.166（漂过 90/68/1.222/1.111/1.166）。
+  文档不写死 IP：脚本和配置一律用 127.0.0.1；对外说"本机"。
+    STW   ~/SenTrixWhale
+    SHW   ~/sentrix-home-web-2.0
+    DSH   工作目录 ~/Documents/deepseek-harness/default-workspace（不是仓库目录，
+           跑 git 必须 cd 到仓库）
+  模型权重 ~/models（qwen3.5/、clip/、bge-m3/）。
+
+【GitHub 与分支】
+  账号：zhxbayernfan（主，STW 用）；liyingchao123 / lyc（SHW 推送用）。
+  STW 仓库已配 core.sshCommand 自带密钥，git push 直接可用。
+  SHW 要显式指定密钥：
+    cd ~/sentrix-home-web-2.0
+    GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes" \
+      git push git@github.com:ysh12304124/sentrix-home-web-2.0.git zhx-stw
+  网络：github 443 常不通（HTTPS remote 基本废），22 通（走 SSH）；大仓库 fetch 用 --depth=1。
+  STW 分支：main（4B）/DeepSeekAPI/Qwen3.5-9B/4B-NoAlbum-GroupChat/backup/1126-before-reset。
+  SHW 分支：zhx-stw（存档/适配分支，只进这个，不进 main）；backup/zhx-20261117 兜底。
+
+【运行时组件（都在 127.0.0.1）】
+  8100  llama-server  Qwen3.5-4B（--ctx-size 32768 --parallel 1；自带 mmproj 能看图 2s/张；
+        调用必须带 chat_template_kwargs:{enable_thinking:false}，否则输出到 reasoning_content，
+        content 为空）
+  8101  llama-server  bge-m3（文本嵌入，必须 --embeddings 加载 gguf：
+        ~/models/bge-m3/bge-m3-q8_0.gguf；SHW 自带 sidecar 只认 HF 目录，路径不对会去连 HF）
+  8103  legacy_clip_sidecar.py  视觉嵌入侧车（chinese-clip）
+        SHW 的 mac profile 必需，不起它 SHW 报"嵌入方案启动测试失败"
+  8191  SHW API（uvicorn，必须 SENTRIX_DEPLOYMENT_PROFILE=mac，否则去连 wemm/8102 失败）
+  桥    bridge/src/bridge.js（launchd 托管 com.sentrixwhale.stack，缺了自动补起）
+  协议  LLBot（~/llbot-test，LuckyLillia）：OneBot11 HTTP 3100/WS 3101；掉线/出码流程见规则十一
+
+  启动顺序：8100/8101 → 8103（加载十几秒）→ 8191 → bridge。
+  8103 没 ready 就起 8191，报 "visual embed_image returned empty vector"。
+  命令都写在 launchd 栈（com.sentrixwhale.stack.plist）和 stw-stack.sh，正常不用手动。
+
+【STW 内部结构（改哪个文件找这里）】
+  bridge/src/bridge.js          主逻辑（2470 行）
+  bridge/roles/SenTrixWhale.md  角色卡（人设+规则）
+  bridge/stickers_bridge.js     表情包注册表（主动发表情用）
+  media/album_resolver.js       地名/时间解析（NL → 相册路径 + 时间）
+  media/geo_lookup.js           地理库查询（省市区+国家洲+本地问答）
+  media/shw_ingest.js           存图（写 EXIF → 上传 SHW → 写 sidecar）
+  data/geo/cn.json              35 省 / 348 市 / 2869 区县
+  data/geo/world.json           46 国 / 洲 / 183 城市与州
+  scripts/bridge_daemon.sh      守护
+  scripts/mail_zhx.py           给 zhx 发邮件（授权码 ~/.stw_mail_pass）
+  tests/album_resolver.cases.js 36 条解析用例（必须全绿）
+
+  关键文件（不进 git）：config.json（模型/护栏）、state/chat_log_sentrix.jsonl（对话日志）、
+  state/daily.json（日计数）、state/memory.json（长期记忆）、state/bridge.log、
+  media/photos/（本地相册归档，有 sidecar .json）。
+
+【SHW 操作要点】
+  删资产：走 DELETE /api/v1/assets/{asset_id}（0.7s 同步返回，带删除影响分析：
+  先隔离素材、再撤销贡献证据、共享对象保留、清理专属数据）。别直接操作 SQLite
+  （那是 11-13 前的错误做法）。作业查看 GET /api/v1/assets/deletions，
+  失败重试 POST /api/v1/assets/deletion-cleanup/retry。
+  检索：GET /api/v1/search?q=&time_range=&scope_id=&top_k=；/timeline；/assets；/health。
+  注意 scope_id 是**精确匹配**，不是前缀（问"浙江"查不到下面的市）。
+  核心表：assets / observations / asset_places / events / observation_search_terms /
+  observation_search_fts / face_instances / person_appearance_evidence / person_moments。
+  config：必须 deployment_profile="mac"（embedding=legacy/8103 侧车/chat_timeout 180s/
+  album_workers 2）；默认 wemm(8102) 这台机器没装，用默认会连不上。
+
+【产品口径·定稿】
+  相册规则（铁律）：
+    1. 词典只解决"归位"，不解决"能不能存"——没收录地名照样建"未归类"
+    2. 说得出区就记区，说不出就停在市，不逼问
+    3. 时间解析不出来就留空，绝不猜"今天"
+  入口分流：批量（SHW 网页）无信息就跳过；QQ 单张入口一律追问；不伪造 GPS（读不到留空）。
+  地点默认靠追问口述（终态）；时间可自动的前提：原相机拍摄 + 勾选原图（QQ/微信内置相机 EXIF 全空）。
+  时间解析支持：今天/昨天/前天/上周三/年月日(20230429/23年4月29日)/N年前/4月29日(默认今年)/
+                月精度/年精度/元旦/劳动节/国庆/圣诞。
+  不支持：农历节日；精确时刻（精度只到天）。
+
+【数据与命名】
+  照片归档：media/photos/<相册>/<文件名 YYYY-MM-DD_HHmmss_<hash>.jpg>
+    相册按 EXIF 地理分层：本地省到区(广东/深圳/南山)、外省到市(全国/陕西/西安)、
+    全球洲/国/末层(全球/欧洲/德国/巴伐利亚)。
+  人物标注：data/people_map.json（STW 侧，键=文件名，值=人名）。
+    SHW 的 people_json 不可写（修正接口白名单不含它），别用。
+  素材组：STW 的 data/testframes_v2/ 是"上传前已调好 EXIF + 日期命名"那套（52 张），重传优先用它。
+
+  4/30 数据事实（所有计数题的判分基准，别改坏）：
+    深圳 2025-04-30 共 3 张：校徽墙前只有 zhx / zhx+蔡老师(语文) / zhx+宋老师(数学)。
+    杭州 2025-04-30 共 2 张：艺术展(1537)、草地(1649)。
+    奶茶那张(1654)改到 2026-04-30，用来测跨年。
+    注意：重导后 hash 会变，people_map 的键要跟着换。
+
+  人物设定账（1211 定，换设定时别搞混）：
+    恒定的真实人物（不随测试变，标注不许动）：zhx、宋老师(小学数学)、蔡老师(小学语文)。
+    PhotoBench 二人组（测试道具，同一组照片换过三套设定）：当前第三套 = 表嫂/jy。
+    称呼/性别/关系随设定变，人不变——测模型"应变"。
+    config.family 和 people_map.json 是"当前设定"，不是事实库；换设定只改这两处+角色卡。
+    SHW /assets/{id}/people 按 face_instance 逐条返回，同人会重复，客户端要 Set 去重。
+    1211：路人C（2026-04-30 那张背景里的白衣误检）已从 SHW reject，人物实体 11→10；
+    该图 people 现在为空，2025-04-19/2026-04-30 三张单人照的 people_map 也改回只有「表嫂」。
+
+  桌面文件清单：
+    ~/Desktop/QA/          现役回归体系（cases-1209.json / run.js / judge.js ）
+    ~/Desktop/Docs_Dont_Git/  不进库件（00TestFrames 52 张 / 01QA / 02Stickers）
+    ~/Desktop/RealMagic03/  工程外资产库（private github），000DSH/02-工程认知.txt 本文所在
+
+【功能缺口（挂着没做）】
+  主题册（猫/生日）只有地理树，没有主题维度。
+  "收回刚才那张" 10 分钟暂存区未实现。
+  省级检索不支持（scope 精确匹配）。
+  people_json 不可写（已改用 people_map.json，SHW 的 people_json 不再维护）。
+  顺聊注入只在 bridge 本地（state/photo_notes.json），换机器/清 state 就丢——
+    "框架完整"的硬缺口，照片背后的事不该依附一台机器的 state。
+  人脸：bridge 仍读 people_map，没读 SHW（SHW 缺"按 asset 查人"接口）。
+  事件聚类 006 在 SHW events 表没编号，11 张按 zyn/妹夫标进 people_map，SHW 侧仍散。
+
+【zhx 工作习惯】
+  节奏：周五不动代码；日报以前一日为锚点；凌晨(0:00 后)计入次日；
+    Daily.txt 在 ~/Desktop/SenTrixWhaleNotes/（可读不可写）。
+  沟通：窗口优先；周中长时间没回音才邮件（mail_zhx.py）；周六日不打扰；
+    "做完歇着"=不发邮件。汇报不提"临时桥/非本机/224"，统一"协议端环境"。
+  工作方式：先讨论清楚再动手；一次只做 1-2 件做完汇报；不擅自改文件名/结构
+    （说覆盖就覆盖）；有问题直接说别攒。
+  协作：本机单人作业，不搬 200 的双 Agent 规矩；PA@220 = 写文件+zhx 转述；
+    交接只认本文件，Notes 不另立交接板（前两任各留一份被 zhx 否过）。
+
+【DSH 侧注意】
+  empty-turn-guard 插件：只有思考、没正文也没工具调用 → 转 EMPTY_RESPONSE 自动重试；
+    思考里同一行短句重复 ≥30 次 → 掐流重试。日志 ~/.dsh/logs/desktop-next.log。
+  病史：某会话累计 82,944 次「做。」，峰值约 58 万 token，靠 guard 兜底随时可能复发——
+    **长任务换新会话，单会话 ≤ 1.5 小时**。
+  SenTrixWhale/scripts/start.sh 是 224 老脚本**别用**（路径写死 005SenTrixWhale、
+    .env.deploy 不存在、变量名带空格报 "MM: command not found"、且没起 8100/8101/8191）。
+  接手顺序：读本文 → 看服务状态 → 问 zhx 今天做什么。
+
+【踩坑备忘（只记结论）】
+  · 4B 复读/半接半拒 = 模型问题，prompt 只能减轻不能根治（DS 对比实验证实）
+  · prompt 负面措辞会被 4B 学走（写"别先说…"它反而说）——规则写肯定式
+  · 角色卡新旧段落矛盾时 4B 挑旧示例答——改规则必须连旧示例一起删
+  · 温度 0.3 换稳定，代价：同一句问十遍答十遍一样（采样噪声，判据见【QA 评估口径】）
+  · 判分不用关键词（假绿）；测试与实机只差"经不经 LLBot"，其余照实机记
+  · 事实分层：身份→config.family；照片事实→photo_notes；通用行为→prompt。照片事实不写死代码
+  · 下载用 curl 不用 fetch（QQ 图链挂死 undici body）；外部请求一律带超时
+  · DSH 重启会连带杀 nohup 子进程——要稳就挂 launchd（ppid=1）
+  · launchd PATH 不含 /opt/homebrew/bin——脚本头显式 export PATH
+  · SENTRIX_EXPERIENCE_MODE=true 会让 /api/v1/search 403——别开
+  · 大文件/图片不 grep（毒图传染）；转写同音字错误按上下文还原（"鱼巴股"→"鱼巴谷"）
+  · 每周 QA 跑完 D35 会把白肠存进库(52→53)——下轮开跑前手动清
+  · 改完 bridge.js 要重启 bridge 才生效——launchd 只在进程缺失时补起，不看代码变更
+  · state/bridge.log 不轮转，已 3.3 GB——定期清或加轮转，否则迟早撑爆盘
+
+【卡点与下一步】
+  认人"指代"最后一公里：4B 分不清"说话的人"和"照片里的人"，数据层已对，模型能力问题。
+  （要么换模型，要么"谁在照片里"做成模板直答——e142877 已做身份漂移测试链路）
+  注记读不进去/计数串库/认不出老师：本地小模型读证据带宽问题，用 DS 标答逐条对差，
+  分"改 prompt 能救"与"认命"。
+  衣着配对（D27）：4B 能力边界，9B 或可；零件已齐，zhx 定第 10 轮重传库时一起做。
+  下周（1214 那周）：重传库 + 换第四套 PhotoBench 设定。
+  【周一第一件事·工程可持续性】QQ 官方 Bot API 方案调研（工作区 stw-work/docs/
+  1122-01-QQ官方BotAPI调研.md）：要接得把 bridge 接入层抽成适配器；先建"工程鲸-测试"
+  走通收发，先不接身份系统。
+  【搁置】照片附带口述信息怎么留（"这是我 2015 年上的大学"进照片）——涉及产品设计，不排期。
+
+【历史】
+  已做全量、逐轮测试过程、人脸链路进展、DSH 变更等 → 详见 git 提交史 + 000Files/ 史书，
+  本文件只保留现状与结论，不堆过程。
