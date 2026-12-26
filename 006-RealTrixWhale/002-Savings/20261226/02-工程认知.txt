@@ -1,0 +1,133 @@
+═══════════════════════════════════════════════════════════
+  RealTrixWhale (RTW) 工程认知文档
+  最后更新：2026-12-21（MyPics 封存，ATM-Bench 新阶段；精简合并版）
+  用途：会话交接。新会话读这一份 + 01-工程规则.md 就能接手。
+  维护：工程认知归 agent 写；桌面 RealTrixWhaleNotes/ 归 zhx 独占，agent 只读。
+═══════════════════════════════════════════════════════════
+
+【是什么】
+  SHW = sentrix-home-web-2.0 记忆内核（Python / FastAPI）
+        VLM 描述 → 多通道索引 → 检索 → 时间线事件。"记忆"本身。
+  RTW = RealTrixWhale       QQ 对话入口（Node）
+        接 QQ → 调 SHW 检索 → 喂本地 Qwen → 回话。"嘴"，不存记忆，只调用。
+  产品定位：给家庭记忆助手装上"人人可用"的对话入口。
+  一句话：SHW 是记忆，RTW 是嘴。
+
+【01 MyPics · 封存】
+  最终 1209QA（Qwen3.5-9B@4132368 + about-you-5363）：49/49 跑完；
+    与 1210round6_DSAPI 参考卷逐字一致 17/49，平均 71.7 字；双参考线 DSAPI + Qwen4-35B-A3B 一并封存。
+  旧生产：Qwen3.5-9B + about-you-5363（27 条）；9B-dreaming 每日 Dreaming 已并入 main/DeepSeekAPI/Qwen3.5-9B 后退役。
+    Qwen3.5-9B 分支代码已带 daily，config dreaming.daily.enabled=true；当前桥进程仍是旧代码、未重启，所以当前未启动 daily。
+  旧 QA、旧私人照片、4/30 与 2017 素材、zhx/jy/zyn 身份，新阶段全部停用。
+  旧分支封口：RTW main@d331c3b / DeepSeekAPI@a0a1875 / Qwen3.5-9B@b03502f /
+    4B-NoAlbum-GroupChat@e754973；9B-dreaming 已退役；SHW zhx-stw@62f08c9b。
+  结论详见：005RealTrixWhale/03DocsOfWork/01MyPics/README.md。
+
+【02 ATM-Bench · 新阶段】
+  旧路线不再加功能；五条 ATM 分支已创建并推远端：
+    SHW：RTW-ATM（base zhx-stw@62f08c9b）
+    RTW：DeepSeekAPI-ATM@a0a1875 / Qwen4-35B-A3B-ATM@b03502f /
+         Qwen3.5-9B-ATM@b03502f / Qwen3.5-4B-ATM@d331c3b
+  Qwen4 无旧独立分支，新分支取 Qwen3.5-9B 收编后的 base。
+  SHW 远端 feat/agx-orin-v4-atmbench、feat/v4-qwen4-mtp-atmbench 尚未合入 RTW-ATM。
+  新分支仍带旧 MyPics 的角色卡/画像，不能直接用于 ATM-Bench 新 QA；身份与画像待替换。
+  新 QA 组不再人工设计熟人身份；人物、关系、问题、证据以 ATM-Bench 自带数据为准。
+    旧 QA 不迁移、不混用；新题量/切分/评分/四模型对照待定。
+  ATM-Bench：约 4 年隐私保护个人记忆，多模态多来源（照片/视频/邮件），
+    人工问答 + 证据；含 Hard 子集，强基线低于 20%。
+  本机未找到 ATM-Bench 材料；需材料路径/包，先核对许可、格式、语言和子集。
+  参考：https://atmbench.github.io/ ｜ https://arxiv.org/abs/2603.01990
+        https://github.com/JingbiaoMei/ATM-Bench ｜ https://huggingface.co/datasets/Jingbiao/ATM-Bench
+
+【当前环境】
+  本机 Mac mini M4，16G；RTW 当前分支 Qwen3.5-9B；SHW 当前分支 zhx-stw。
+  服务：8100 9B / 8101 bge-m3 / 8103 CLIP / 8191 SHW / bridge；Qwen4-35B-A3B 走 118 外部实例。
+  旧生产桥仍在跑 Qwen3.5-9B 的旧进程（未重启）；未切 ATM，没有新任务不要动。
+  协议端：LLBot（LuckyLillia）~/llbot-test，NapCat 已弃用。
+  QA 沙箱：8192，当前未运行。
+
+【下一步】
+  1. 取 ATM-Bench 材料，确认范围（人物/时段/photo-video-email/语言）。
+  2. 替换新分支上的旧 MyPics 角色卡/画像；确认 SHW RTW-ATM 是否合入远端 ATM 专项分支。
+  3. 做一个小规模新 QA 组；不先建大 QA。
+  4. 旧分支、旧 QA、旧生产都不动；要动先问 zhx。
+
+【机器与路径】
+  本机 = Mac mini M4，16 GB，macOS。当前 IP 192.168.1.166（漂过 90/68/1.222/1.111/1.166）。
+  文档不写死 IP：脚本和配置一律用 127.0.0.1；对外说"本机"。
+    RTW   ~/RealTrixWhale
+    SHW   ~/sentrix-home-web-2.0
+    DSH   工作目录 ~/Documents/deepseek-harness/default-workspace（不是仓库目录，
+           跑 git 必须 cd 到仓库）
+  模型权重 ~/models（qwen3.5/、clip/、bge-m3/）。
+
+【运行时组件（都在 127.0.0.1）】
+  8100  llama-server  Qwen3.5-9B/4B（--ctx-size 32768 --parallel 1）
+  8101  llama-server  bge-m3（文本嵌入）
+  8103  legacy_clip_sidecar.py  视觉嵌入侧车（chinese-clip）
+  8191  SHW API（uvicorn，必须 SENTRIX_DEPLOYMENT_PROFILE=mac）
+  桥    bridge/src/bridge.js（launchd 托管 com.realtrixwhale.stack，缺了自动补起）
+  协议  LLBot（~/llbot-test，LuckyLillia）：OneBot11 HTTP 3100/WS 3101
+
+  启动顺序：8100/8101 → 8103（加载十几秒）→ 8191 → bridge。
+  命令都写在 launchd 栈（com.realtrixwhale.stack.plist）和 stw-stack.sh，正常不用手动。
+
+【RTW 内部结构（改哪个文件找这里）】
+  bridge/src/bridge.js          主逻辑
+  bridge/roles/RealTrixWhale.md  角色卡（人设+规则）
+  bridge/stickers_bridge.js     表情包注册表（主动发表情用）
+  media/album_resolver.js       地名/时间解析（NL → 相册路径 + 时间）
+  media/geo_lookup.js           地理库查询（省市区+国家洲+本地问答）
+  media/shw_ingest.js           存图（写 EXIF → 上传 SHW → 写 sidecar）
+  data/geo/cn.json              35 省 / 348 市 / 2869 区县
+  data/geo/world.json           46 国 / 洲 / 183 城市与州
+
+  关键文件（不进 git）：config.json（模型/护栏）、state/chat_log_sentrix.jsonl（对话日志）、
+  state/daily.json（日计数）、state/memory.json（长期记忆）、state/bridge.log。
+
+【SHW 操作要点】
+  删资产：走 DELETE /api/v1/assets/{asset_id}。别直接操作 SQLite。
+  检索：GET /api/v1/search?q=&time_range=&scope_id=&top_k=；/timeline；/assets；/health。
+  注意 scope_id 是**精确匹配**，不是前缀（问"浙江"查不到下面的市）。
+  config：必须 deployment_profile="mac"。
+
+【产品口径·定稿】
+  相册规则（铁律）：
+    1. 词典只解决"归位"，不解决"能不能存"——没收录地名照样建"未归类"
+    2. 说得出区就记区，说不出就停在市，不逼问
+    3. 时间解析不出来就留空，绝不猜"今天"
+  入口分流：批量（SHW 网页）无信息就跳过；QQ 单张入口一律追问；不伪造 GPS（读不到留空）。
+  地点默认靠追问口述（终态）；时间可自动的前提：原相机拍摄 + 勾选原图（QQ/微信内置相机 EXIF 全空）。
+
+【数据与命名】
+  照片归档：media/photos/<相册>/<文件名 YYYY-MM-DD_HHmmss_<hash>.jpg>
+    相册按 EXIF 地理分层：本地省到区(广东/深圳/南山)、外省到市(全国/陕西/西安)、
+    全球洲/国/末层(全球/欧洲/德国/巴伐利亚)。
+  人物标注：data/people_map.json（RTW 侧，键=文件名，值=人名）。
+
+【zhx 工作习惯】
+  节奏：周五不动代码；日报以前一日为锚点；凌晨(0:00 后)计入次日。
+  沟通：窗口优先；周中长时间没回音才邮件；周六日不打扰；"做完歇着"=不发邮件。
+  工作方式：先讨论清楚再动手；一次只做 1-2 件做完汇报；不擅自改文件名/结构。
+
+【DSH 侧注意】
+  empty-turn-guard 插件：只有思考、没正文也没工具调用 → 转 EMPTY_RESPONSE 自动重试；
+    思考里同一行短句重复 ≥30 次 → 掐流重试。日志 ~/.dsh/logs/desktop-next.log。
+  **长任务换新会话，单会话 ≤ 1.5 小时**。
+
+【踩坑备忘（只记结论）】
+  · 4B 复读/半接半拒 = 模型问题，prompt 只能减轻不能根治
+  · prompt 负面措辞会被 4B 学走（写"别先说…"它反而说）——规则写肯定式
+  · 角色卡新旧段落矛盾时 4B 挑旧示例答——改规则必须连旧示例一起删
+  · 判分不用关键词（假绿）
+  · 事实分层：身份→config.family；照片事实→photo_notes；通用行为→prompt
+  · 下载用 curl 不用 fetch（QQ 图链挂死 undici body）；外部请求一律带超时
+  · DSH 重启会连带杀 nohup 子进程——要稳就挂 launchd（ppid=1）
+  · SENTRIX_EXPERIENCE_MODE=true 会让 /api/v1/search 403——别开
+  · 改完 bridge.js 要重启 bridge 才生效
+
+【参考】
+  规则与权限：000DSH/01-工程规则.md
+  新阶段路线：005RealTrixWhale/03DocsOfWork/02ATMBench/261221.md
+  旧路线结论：005RealTrixWhale/03DocsOfWork/01MyPics/README.md
+  史书与历史：000Files/、RealMagic03 git 历史
